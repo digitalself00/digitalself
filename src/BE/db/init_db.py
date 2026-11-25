@@ -1,13 +1,21 @@
 import datetime
 from sqlalchemy.orm import Session
 from src.BE.db.connect import Base, SessionLocal, engine
-from src.BE.db.models import Task, User
+from src.BE.db.models import BackgroundJob, Task, TaskEmbedding, User
+from src.BE.db.vector_type import AdaptiveVector
 from src.BE.enums.task_enums import TaskPriority, TaskStatus
 from src.BE.utils.security import get_password_hash
 
 
 def init_db():
     """Initializes schema and seeds demo data."""
+    # Attempt to enable pgvector extension in PostgreSQL if supported
+    has_vector = AdaptiveVector.check_extension(engine)
+    if has_vector:
+        print("[DigitalSelf DB] PGVector extension successfully initialized.")
+    else:
+        print("[DigitalSelf DB] PGVector extension not natively installed; using compatible vector mode.")
+
     Base.metadata.create_all(bind=engine)
 
     db: Session = SessionLocal()

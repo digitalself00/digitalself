@@ -20,6 +20,7 @@ import FilterTabs from '../Components/Dashboard/FilterTabs';
 import TaskCard from '../Components/Dashboard/TaskCard';
 import EmptyState from '../Components/Dashboard/EmptyState';
 import TaskModal from '../Components/TaskModal/TaskModal';
+import ChatBot from '../Components/Dashboard/ChatBot';
 
 export default function DashboardPage() {
   const dispatch = useDispatch();
@@ -181,6 +182,9 @@ export default function DashboardPage() {
 
       {/* Task Creation & Editing Bottom Sheet */}
       <TaskModal onSubmit={handleModalSubmit} isLoading={modalLoading} />
+
+      {/* Interactive LangGraph AI Chatbot */}
+      <ChatBot />
     </div>
   );
 }

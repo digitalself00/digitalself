@@ -63,7 +63,7 @@ def initialize_database():
 
 def start_backend():
     """Starts FastAPI uvicorn server on port 8000 (serves both API & Frontend)."""
-    port = int(os.getenv("PORT", 8000))
+    port = int(os.getenv("PORT", 8001))
     host = os.getenv("HOST", "0.0.0.0")
     print(f">>> [DigitalSelf] Launching Server on http://{host}:{port} ...")
     py_exec = get_python_executable()
@@ -81,6 +81,14 @@ def start_backend():
     return subprocess.Popen(cmd, cwd=str(ROOT_DIR))
 
 
+def start_worker():
+    """Starts the PostgreSQL background worker process."""
+    print(">>> [DigitalSelf] Launching Background Worker (broker & tasks) ...")
+    py_exec = get_python_executable()
+    cmd = [py_exec, "worker.py"]
+    return subprocess.Popen(cmd, cwd=str(ROOT_DIR))
+
+
 def start_desktop():
     """Launches Electron desktop companion connected to port 8000."""
     print(">>> [DigitalSelf] Launching Electron Desktop Companion on http://localhost:8000 ...")
@@ -93,6 +101,7 @@ def main():
     parser = argparse.ArgumentParser(description="DigitalSelf Orchestrator")
     parser.add_argument("--skip-build", action="store_true", help="Skip rebuilding the frontend")
     parser.add_argument("--init-db", action="store_true", help="Only initialize the database and exit")
+    parser.add_argument("--with-worker", action="store_true", help="Launch PostgreSQL background worker alongside server")
     parser.add_argument("--desktop", action="store_true", help="Launch Electron desktop companion on port 8000")
     args = parser.parse_args()
 
@@ -112,6 +121,11 @@ def main():
         # Step 3: Start Server on Port 8000
         server_proc = start_backend()
         processes.append(server_proc)
+
+        # Step 4: Optional Background Worker
+        if args.with_worker:
+            worker_proc = start_worker()
+            processes.append(worker_proc)
 
         # Step 4: Optional Desktop Shell
         if args.desktop:

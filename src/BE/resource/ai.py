@@ -1,10 +1,34 @@
 from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from src.BE.db.models import User
+from src.BE.schemas.chat_schema import ChatRequest, ChatResponse
 from src.BE.service.ai_service import AIService
 from src.BE.service.auth_service import get_current_user
+from src.BE.service.chat_service import process_chat_query
 
-router = APIRouter(prefix="/api/ai", tags=["Speech to Task AI"])
+router = APIRouter(prefix="/api/ai", tags=["AI Services"])
+
+
+@router.post("/chat", response_model=ChatResponse, status_code=status.HTTP_200_OK)
+async def chat_with_assistant(
+    request: ChatRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Stateless 4-node LangGraph chatbot endpoint:
+    1. retrieve_docs (Vector search in PGVector database)
+    2. prepare_payload (Synthesize task context + system prompt)
+    3. llm_call (OpenAI gpt-4o-mini completion)
+    4. process_response (Format answer & attach metadata)
+
+    No chat history stored or passed to LLM.
+    """
+    result = process_chat_query(user_id=current_user.id, query=request.message)
+    return ChatResponse(
+        response=result["response"],
+        docs=result.get("docs", []),
+        metadata=result.get("metadata", {}),
+    )
 
 
 @router.post("/speech-to-task", status_code=status.HTTP_200_OK)

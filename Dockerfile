@@ -44,7 +44,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 # Copy backend source code and root orchestrator
-COPY run.py .
+COPY run.py broker.py tasks.py worker.py ./
 COPY src/BE/ ./src/BE/
 
 # Copy built frontend from Stage 1 into backend static serving directory

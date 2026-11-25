@@ -7,6 +7,7 @@ from src.BE.db.models import Task
 from src.BE.enums.task_enums import FilterType, TaskPriority, TaskStatus
 from src.BE.exceptions.custom_exceptions import NotFoundException
 from src.BE.schemas.task_schema import MomentumResponse, TaskCreate, TaskUpdate
+from tasks import enqueue_task_embedding
 
 
 class TaskService:
@@ -64,6 +65,14 @@ class TaskService:
         db.add(task)
         db.commit()
         db.refresh(task)
+
+        # Enqueue background task to generate vector embedding asynchronously
+        try:
+            enqueue_task_embedding(task.id, db=db)
+        except Exception as exc:
+            # Non-blocking: task creation succeeds even if broker is temporarily unavailable
+            pass
+
         return task
 
     @staticmethod
@@ -93,6 +102,13 @@ class TaskService:
 
         db.commit()
         db.refresh(task)
+
+        # Refresh vector embedding in background
+        try:
+            enqueue_task_embedding(task.id, db=db)
+        except Exception:
+            pass
+
         return task
 
     @staticmethod
@@ -107,6 +123,13 @@ class TaskService:
 
         db.commit()
         db.refresh(task)
+
+        # Refresh vector embedding in background
+        try:
+            enqueue_task_embedding(task.id, db=db)
+        except Exception:
+            pass
+
         return task
 
     @staticmethod

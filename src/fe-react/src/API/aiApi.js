@@ -12,4 +12,9 @@ export const aiApi = {
     });
     return response.data;
   },
+
+  chat: async (message) => {
+    const response = await apiClient.post('/api/ai/chat', { message });
+    return response.data;
+  },
 };

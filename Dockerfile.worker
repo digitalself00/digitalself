@@ -1,0 +1,31 @@
+# ========================================================
+# DigitalSelf Background Worker Container
+# Processes asynchronous tasks (PGVector embeddings, etc.)
+# ========================================================
+FROM python:3.11-slim
+
+LABEL maintainer="DigitalSelf Team"
+LABEL description="PostgreSQL Background Worker for DigitalSelf Tasks & Embeddings"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    APP_ENV=production
+
+WORKDIR /app
+
+# Install system dependencies (curl for healthchecks if needed)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# Copy worker and backend source files
+COPY broker.py tasks.py worker.py ./
+COPY src/BE/ ./src/BE/
+
+# Run the background worker
+CMD ["python", "worker.py"]

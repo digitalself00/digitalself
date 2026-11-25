@@ -10,8 +10,9 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, synonym
 from src.BE.db.connect import Base
+from src.BE.db.vector_type import AdaptiveVector
 
 
 def generate_uuid() -> str:
@@ -67,3 +68,57 @@ class Task(Base):
 
     # Relationships
     user = relationship("User", back_populates="tasks")
+    embedding_record = relationship("TaskEmbedding", back_populates="task", uselist=False, cascade="all, delete-orphan")
+
+
+class TaskEmbedding(Base):
+    """
+    Table storing task embeddings.
+    Columns: taskid, content, embedding.
+    Uses PGVector (AdaptiveVector) for high-performance vector search.
+    """
+    __tablename__ = "task_embeddings"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    taskid = Column(String(36), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    content = Column(Text, nullable=False)
+    embedding = Column(AdaptiveVector(1536), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now, nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=get_utc_now,
+        onupdate=get_utc_now,
+        nullable=False,
+    )
+
+    # Alias task_id to taskid for convenience
+    task_id = synonym("taskid")
+
+    # Relationships
+    task = relationship("Task", back_populates="embedding_record")
+
+
+class BackgroundJob(Base):
+    """
+    Table used by the PostgreSQL Broker for reliable background task management.
+    Supports atomic job claiming via SELECT ... FOR UPDATE SKIP LOCKED.
+    """
+    __tablename__ = "background_jobs"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    task_name = Column(String(100), nullable=False, index=True)
+    payload = Column(Text, nullable=False)  # JSON-encoded payload
+    status = Column(String(20), default="pending", nullable=False, index=True)  # pending, processing, completed, failed
+    retry_count = Column(Integer, default=0, nullable=False)
+    max_retries = Column(Integer, default=3, nullable=False)
+    error_message = Column(Text, nullable=True)
+    scheduled_at = Column(DateTime(timezone=True), default=get_utc_now, nullable=False, index=True)
+    locked_at = Column(DateTime(timezone=True), nullable=True)
+    locked_by = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=get_utc_now, nullable=False)
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=get_utc_now,
+        onupdate=get_utc_now,
+        nullable=False,
+    )
