@@ -39,9 +39,10 @@ class Settings:
     # CORS
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:8000")
 
-    # Speech to Task / Voice AI
+    # Speech to Task / Text to Speech / Voice AI
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     SPEECH_TO_TASK_URL: str = os.getenv("SPEECH_TO_TASK_URL", "")
+    TEXT_TO_SPEECH_URL: str = os.getenv("TEXT_TO_SPEECH_URL", "")
 
 
 settings = Settings()

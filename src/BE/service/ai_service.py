@@ -1,7 +1,10 @@
+import io
 import logging
 from typing import Any, Dict, Optional
 import httpx
 from fastapi import HTTPException, status
+from fastapi.responses import StreamingResponse
+from openai import AsyncOpenAI
 from src.BE.constant.config import settings
 
 logger = logging.getLogger(__name__)
@@ -91,3 +94,111 @@ class AIService:
             "raw_transcription": raw_transcription,
             "model_used": model_used,
         }
+
+    @staticmethod
+    def _get_async_openai_client() -> AsyncOpenAI:
+        """Returns an AsyncOpenAI client or raises if OPENAI_API_KEY is missing."""
+        api_key = settings.OPENAI_API_KEY.strip()
+        if not api_key:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="OPENAI_API_KEY is not configured.",
+            )
+        return AsyncOpenAI(api_key=api_key)
+
+    @staticmethod
+    async def transcribe_audio(file_bytes: bytes, filename: str = "audio.webm") -> str:
+        """Converts spoken audio bytes into text using OpenAI Whisper."""
+        if not file_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded audio file is empty.",
+            )
+
+        client = AIService._get_async_openai_client()
+        try:
+            audio_file = io.BytesIO(file_bytes)
+            audio_file.name = filename or "audio.webm"
+
+            transcription = await client.audio.transcriptions.create(
+                model="whisper-1",
+                file=audio_file,
+            )
+            return transcription.text.strip()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error(f"[AIService] Whisper transcription failed: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Speech transcription failed: {str(exc)}",
+            )
+
+    @staticmethod
+    async def generate_text_to_speech(
+        text: str,
+        voice: str = "nova",
+        model: str = "tts-1",
+    ) -> StreamingResponse:
+        """
+        Generates MP3 speech audio from text.
+        Uses external TEXT_TO_SPEECH_URL (Vercel microservice) if configured in .env;
+        otherwise calls OpenAI TTS directly.
+        """
+        cleaned_text = text.strip()[:4096]
+        if not cleaned_text:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Text cannot be empty.",
+            )
+
+        tts_url = settings.TEXT_TO_SPEECH_URL.strip()
+        api_key = settings.OPENAI_API_KEY.strip()
+
+        # Route through standalone Vercel TTS project if TEXT_TO_SPEECH_URL is configured
+        if tts_url and "<your-" not in tts_url:
+            try:
+                payload = {
+                    "text": cleaned_text,
+                    "voice": voice,
+                    "model": model,
+                    "response_format": "mp3",
+                }
+                if api_key:
+                    payload["api_key"] = api_key
+
+                async with httpx.AsyncClient(timeout=60.0) as client:
+                    response = await client.post(tts_url, json=payload)
+                    if response.status_code != 200:
+                        logger.error(f"[AIService] External TTS error ({response.status_code}): {response.text[:200]}")
+                        raise HTTPException(
+                            status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail=f"External Text-to-Speech error ({response.status_code}): {response.text[:200]}",
+                        )
+                    return StreamingResponse(io.BytesIO(response.content), media_type="audio/mpeg")
+            except httpx.RequestError as exc:
+                logger.error(f"[AIService] Could not reach TEXT_TO_SPEECH_URL {tts_url}: {exc}")
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=f"Could not reach Text-to-Speech endpoint at {tts_url}: {str(exc)}",
+                )
+
+        # Fallback: direct OpenAI TTS call
+        client = AIService._get_async_openai_client()
+        try:
+            response = await client.audio.speech.create(
+                model=model,
+                voice=voice,
+                input=cleaned_text,
+                response_format="mp3",
+            )
+            audio_bytes = response.content or await response.aread()
+            return StreamingResponse(io.BytesIO(audio_bytes), media_type="audio/mpeg")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error(f"[AIService] TTS generation failed: {exc}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Text-to-Speech generation failed: {str(exc)}",
+            )
